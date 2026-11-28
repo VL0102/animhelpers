@@ -137,31 +137,31 @@
 		{
 			"CBaseEntity::WorldSpaceCenter"
 			{
-				"linux" "156"
+				"linux" "157"
 			}
 			"CBaseEntity::EyePosition"
 			{
-				"linux" "137"
+				"linux" "138"
 			}
 			"CBaseAnimating::GetBoneTransform"
 			{
-				"linux" "210"
+				"linux" "211"
 			}
 			"CBaseAnimating::GetAttachment"
 			{
-				"linux" "216"
+				"linux" "217"
 			}
 			"CBaseAnimating::StudioFrameAdvance"
 			{
-				"linux" "201"
+				"linux" "202"
 			}
 			"CBaseAnimating::DispatchAnimEvents"
 			{
-				"linux" "213"
+				"linux" "214"
 			}
 			"CBaseAnimating::HandleAnimEvent"
 			{
-				"linux" "214"
+				"linux" "215"
 			}
 			"CBaseAnimating::OnNewModel"
 			{
@@ -174,7 +174,7 @@
 			}
 			"CBaseEntity::UpdateOnRemove"
 			{
-				"linux" "111"
+				"linux" "112"
 			}
 		}
 	}
