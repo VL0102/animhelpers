@@ -54,9 +54,8 @@ class Sample : public SDKExtension, public IPluginsListener, public IAnimHelpers
 #endif
 {
 public:
-	void pre_pack_entity(CBaseEntity *pEntity) const noexcept
-#ifdef __HAS_PROXYSEND
-		override;
+	#ifdef __HAS_PROXYSEND
+	void pre_pack_entity(CBaseEntity *pEntity) const noexcept override;
 #endif
 
 	virtual void OnHandleDestroy(HandleType_t type, void *object);
