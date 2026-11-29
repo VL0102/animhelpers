@@ -126,6 +126,7 @@ struct ForceSeqEntry
 };
 
 static ForceSeqEntry g_ForceSeq[66];
+static int g_ApplyCount[66];
 
 static void ApplyForcedSequence(int index)
 {
@@ -159,6 +160,8 @@ static void ApplyForcedSequence(int index)
 	if (m_bClientSideAnimationOffset > 0) {
 		*(base + m_bClientSideAnimationOffset) = 0;
 	}
+
+	g_ApplyCount[index]++;
 }
 int m_vecOriginOffset = -1;
 int m_vecAbsOriginOffset = -1;
@@ -4614,10 +4617,34 @@ static cell_t AH_ClearSequence(IPluginContext *pContext, const cell_t *params)
 	return 0;
 }
 
+static cell_t AH_GetOffsets(IPluginContext *pContext, const cell_t *params)
+{
+	cell_t *addr;
+	pContext->LocalToPhysAddr(params[1], &addr);
+
+	addr[0] = m_nSequenceOffset;
+	addr[1] = m_flCycleOffset;
+	addr[2] = m_flPlaybackRateOffset;
+	addr[3] = m_bClientSideAnimationOffset;
+	return 0;
+}
+
+static cell_t AH_GetApplyCount(IPluginContext *pContext, const cell_t *params)
+{
+	int client = params[1];
+	if (client < 1 || client >= 66) {
+		return 0;
+	}
+
+	return g_ApplyCount[client];
+}
+
 static const sp_nativeinfo_t g_sNativesInfo[] =
 {
 	{"AH_ForceSequence", AH_ForceSequence},
 	{"AH_ClearSequence", AH_ClearSequence},
+	{"AH_GetOffsets", AH_GetOffsets},
+	{"AH_GetApplyCount", AH_GetApplyCount},
 	{"RagdollExtractBoneIndices", RagdollExtractBoneIndicesNative},
 	{"RegisterMatProxy", register_matproxy},
 	{"EntitySetAbsOrigin", BaseEntitySetAbsOrigin},

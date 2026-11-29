@@ -381,3 +381,20 @@ native void AH_ForceSequence(int client, int sequence, float speed = 1.0);
  * @param client	Client index
  */
 native void AH_ClearSequence(int client);
+/**
+ * Resolved field offsets used by AH_ForceSequence:
+ * [0]=m_nSequence, [1]=m_flCycle, [2]=m_flPlaybackRate, [3]=m_bClientSideAnimation.
+ * -1 means the offset could not be resolved.
+ *
+ * @param offsets	Output array of 4 offsets
+ */
+native void AH_GetOffsets(int offsets[4]);
+
+/**
+ * How many snapshots the forced sequence has been written into for a client.
+ * Zero means the snapshot detour is not running.
+ *
+ * @param client	Client index
+ * @return			Apply count
+ */
+native int AH_GetApplyCount(int client);
