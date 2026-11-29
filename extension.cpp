@@ -131,13 +131,14 @@ static int g_ApplyCount[66];
 static float g_LastCycle[66];
 static unsigned char g_OrigClientSideAnim[66];
 static bool g_OrigClientSideAnimValid[66];
+static bool g_Forced[66];
 
-// Put the entity back the way we found it. m_bClientSideAnimation is a 1-bit
-// prop packed into a byte with other flags, so the whole byte is captured on
-// first use and written back verbatim instead of forcing a 1.
+// Put the entity back the way we found it. Only ever called for an entity we
+// actually forced: writing animation fields at these offsets into a plain
+// CBaseEntity would run past the end of the object.
 static void RestoreClientFields(CBaseEntity *pEntity, int index)
 {
-	if (pEntity == nullptr) {
+	if (pEntity == nullptr || !g_Forced[index]) {
 		return;
 	}
 
@@ -150,6 +151,8 @@ static void RestoreClientFields(CBaseEntity *pEntity, int index)
 	if (m_flPlaybackRateOffset > 0) {
 		*reinterpret_cast<float *>(base + m_flPlaybackRateOffset) = 1.0f;
 	}
+
+	g_Forced[index] = false;
 }
 
 static void ApplyForcedSequence(int index)
@@ -158,8 +161,14 @@ static void ApplyForcedSequence(int index)
 		return;
 	}
 
+	// Only real player slots. Entity indices above maxClients are props and
+	// logic entities, whose objects do not contain the animation fields.
+	if (index > gpGlobals->maxClients) {
+		return;
+	}
+
 	CBaseEntity *pEntity = gamehelpers->ReferenceToEntity(gamehelpers->IndexToReference(index));
-	if (pEntity == nullptr) {
+	if (pEntity == nullptr || !pEntity->IsPlayer()) {
 		return;
 	}
 
@@ -175,6 +184,7 @@ static void ApplyForcedSequence(int index)
 		g_OrigClientSideAnim[index] = static_cast<unsigned char>(*(base + m_bClientSideAnimationOffset));
 		g_OrigClientSideAnimValid[index] = true;
 	}
+	g_Forced[index] = true;
 
 	if (m_nSequenceOffset > 0) {
 		*reinterpret_cast<int *>(base + m_nSequenceOffset) = entry.sequence;
