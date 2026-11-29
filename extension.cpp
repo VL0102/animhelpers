@@ -168,7 +168,7 @@ static void ApplyForcedSequence(int index)
 	}
 
 	CBaseEntity *pEntity = gamehelpers->ReferenceToEntity(gamehelpers->IndexToReference(index));
-	if (pEntity == nullptr || !pEntity->IsPlayer()) {
+	if (pEntity == nullptr) {
 		return;
 	}
 
