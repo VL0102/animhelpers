@@ -364,3 +364,20 @@ public SharedPlugin __pl_animhelpers =
 	required = 0,
 #endif
 };
+
+/**
+ * Forces a sequence on a player. The value is written inside the snapshot
+ * builder, after every entity think, so the animation state cannot override it.
+ *
+ * @param client	Client index
+ * @param sequence	Sequence index (AnimatingLookupSequence)
+ * @param speed		Playback speed, 1.0 = normal
+ */
+native void AH_ForceSequence(int client, int sequence, float speed = 1.0);
+
+/**
+ * Stops forcing a sequence on a client.
+ *
+ * @param client	Client index
+ */
+native void AH_ClearSequence(int client);

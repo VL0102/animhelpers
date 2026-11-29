@@ -114,6 +114,52 @@ int m_rgflCoordinateFrameOffset = -1;
 int m_iEFlagsOffset = -1;
 int m_flPlaybackRateOffset = -1;
 int m_flCycleOffset = -1;
+int m_bClientSideAnimationOffset = -1;
+
+// Forced sequence state, applied inside the SV_ComputeClientPacks detour so the
+// values are written after every entity think and before the snapshot is built.
+struct ForceSeqEntry
+{
+	int sequence = -1;
+	float start = 0.0f;
+	float speed = 1.0f;
+};
+
+static ForceSeqEntry g_ForceSeq[66];
+
+static void ApplyForcedSequence(int index)
+{
+	if (index < 1 || index >= 66) {
+		return;
+	}
+
+	ForceSeqEntry &entry = g_ForceSeq[index];
+	if (entry.sequence < 0) {
+		return;
+	}
+
+	CBaseEntity *pEntity = gamehelpers->ReferenceToEntity(gamehelpers->IndexToReference(index));
+	if (pEntity == nullptr) {
+		return;
+	}
+
+	char *base = reinterpret_cast<char *>(pEntity);
+
+	if (m_nSequenceOffset > 0) {
+		*reinterpret_cast<int *>(base + m_nSequenceOffset) = entry.sequence;
+	}
+	if (m_flPlaybackRateOffset > 0) {
+		*reinterpret_cast<float *>(base + m_flPlaybackRateOffset) = 1.0f;
+	}
+	if (m_flCycleOffset > 0) {
+		float c = (gpGlobals->curtime - entry.start) * entry.speed;
+		c -= static_cast<int>(c);
+		*reinterpret_cast<float *>(base + m_flCycleOffset) = c;
+	}
+	if (m_bClientSideAnimationOffset > 0) {
+		*(base + m_bClientSideAnimationOffset) = 0;
+	}
+}
 int m_vecOriginOffset = -1;
 int m_vecAbsOriginOffset = -1;
 int m_angRotationOffset = -1;
@@ -4544,8 +4590,34 @@ void Sample::OnCoreMapStart(edict_t *pEdictList, int edictCount, int clientMax)
 
 static cell_t register_matproxy(IPluginContext *pContext, const cell_t *params);
 
+static cell_t AH_ForceSequence(IPluginContext *pContext, const cell_t *params)
+{
+	int client = params[1];
+	if (client < 1 || client >= 66 || client > gpGlobals->maxClients) {
+		return pContext->ThrowNativeError("Invalid client index %d", client);
+	}
+
+	g_ForceSeq[client].sequence = params[2];
+	g_ForceSeq[client].start = gpGlobals->curtime;
+	g_ForceSeq[client].speed = sp_ctof(params[3]);
+	return 0;
+}
+
+static cell_t AH_ClearSequence(IPluginContext *pContext, const cell_t *params)
+{
+	int client = params[1];
+	if (client < 1 || client >= 66) {
+		return 0;
+	}
+
+	g_ForceSeq[client].sequence = -1;
+	return 0;
+}
+
 static const sp_nativeinfo_t g_sNativesInfo[] =
 {
+	{"AH_ForceSequence", AH_ForceSequence},
+	{"AH_ClearSequence", AH_ClearSequence},
 	{"RagdollExtractBoneIndices", RagdollExtractBoneIndicesNative},
 	{"RegisterMatProxy", register_matproxy},
 	{"EntitySetAbsOrigin", BaseEntitySetAbsOrigin},
@@ -5025,6 +5097,12 @@ DETOUR_DECL_STATIC3(SV_ComputeClientPacks, void, int, clientCount, CGameClient *
 		}
 	}
 
+	// Forced sequences: last write before the snapshot is serialised, after the
+	// per-entity thinks have run, so the anim state cannot overwrite it.
+	for (int i = 0; i < snapshot->m_nValidEntities; ++i) {
+		ApplyForcedSequence(snapshot->m_pValidEntities[i]);
+	}
+
 	DETOUR_STATIC_CALL(SV_ComputeClientPacks)(clientCount, clients, snapshot);
 }
 
@@ -5329,6 +5407,9 @@ bool Sample::SDK_OnLoad(char *error, size_t maxlen, bool late)
 	
 	gamehelpers->FindSendPropInfo("CBaseAnimating", "m_flCycle", &info);
 	m_flCycleOffset = info.actual_offset;
+
+	gamehelpers->FindSendPropInfo("CBaseAnimating", "m_bClientSideAnimation", &info);
+	m_bClientSideAnimationOffset = info.actual_offset;
 	
 	gamehelpers->FindSendPropInfo("CBaseAnimating", "m_flAnimTime", &info);
 	m_flAnimTimeOffset = info.actual_offset;
