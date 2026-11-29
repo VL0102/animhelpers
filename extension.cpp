@@ -123,19 +123,38 @@ struct ForceSeqEntry
 	int sequence = -1;
 	float start = 0.0f;
 	float speed = 1.0f;
+	float holdCycle = -1.0f;	// >= 0: fixed phase, no auto-advance
 };
 
 static ForceSeqEntry g_ForceSeq[66];
 static int g_ApplyCount[66];
+static float g_LastCycle[66];
+static unsigned char g_OrigClientSideAnim[66];
+static bool g_OrigClientSideAnimValid[66];
+
+// Put the entity back the way we found it. m_bClientSideAnimation is a 1-bit
+// prop packed into a byte with other flags, so the whole byte is captured on
+// first use and written back verbatim instead of forcing a 1.
+static void RestoreClientFields(CBaseEntity *pEntity, int index)
+{
+	if (pEntity == nullptr) {
+		return;
+	}
+
+	char *base = reinterpret_cast<char *>(pEntity);
+
+	if (m_bClientSideAnimationOffset > 0 && g_OrigClientSideAnimValid[index]) {
+		*(base + m_bClientSideAnimationOffset) = static_cast<char>(g_OrigClientSideAnim[index]);
+		g_OrigClientSideAnimValid[index] = false;
+	}
+	if (m_flPlaybackRateOffset > 0) {
+		*reinterpret_cast<float *>(base + m_flPlaybackRateOffset) = 1.0f;
+	}
+}
 
 static void ApplyForcedSequence(int index)
 {
 	if (index < 1 || index >= 66) {
-		return;
-	}
-
-	ForceSeqEntry &entry = g_ForceSeq[index];
-	if (entry.sequence < 0) {
 		return;
 	}
 
@@ -144,7 +163,18 @@ static void ApplyForcedSequence(int index)
 		return;
 	}
 
+	ForceSeqEntry &entry = g_ForceSeq[index];
+	if (entry.sequence < 0) {
+		RestoreClientFields(pEntity, index);
+		return;
+	}
+
 	char *base = reinterpret_cast<char *>(pEntity);
+
+	if (m_bClientSideAnimationOffset > 0 && !g_OrigClientSideAnimValid[index]) {
+		g_OrigClientSideAnim[index] = static_cast<unsigned char>(*(base + m_bClientSideAnimationOffset));
+		g_OrigClientSideAnimValid[index] = true;
+	}
 
 	if (m_nSequenceOffset > 0) {
 		*reinterpret_cast<int *>(base + m_nSequenceOffset) = entry.sequence;
@@ -152,15 +182,26 @@ static void ApplyForcedSequence(int index)
 	if (m_flPlaybackRateOffset > 0) {
 		*reinterpret_cast<float *>(base + m_flPlaybackRateOffset) = 1.0f;
 	}
-	if (m_flCycleOffset > 0) {
-		float c = (gpGlobals->curtime - entry.start) * entry.speed;
+
+	float c;
+	if (entry.holdCycle >= 0.0f) {
+		c = entry.holdCycle;
+		if (c > 1.0f) {
+			c = 1.0f;
+		}
+	} else {
+		c = (gpGlobals->curtime - entry.start) * entry.speed;
 		c -= static_cast<int>(c);
+	}
+
+	if (m_flCycleOffset > 0) {
 		*reinterpret_cast<float *>(base + m_flCycleOffset) = c;
 	}
 	if (m_bClientSideAnimationOffset > 0) {
 		*(base + m_bClientSideAnimationOffset) = 0;
 	}
 
+	g_LastCycle[index] = c;
 	g_ApplyCount[index]++;
 }
 int m_vecOriginOffset = -1;
@@ -4603,6 +4644,7 @@ static cell_t AH_ForceSequence(IPluginContext *pContext, const cell_t *params)
 	g_ForceSeq[client].sequence = params[2];
 	g_ForceSeq[client].start = gpGlobals->curtime;
 	g_ForceSeq[client].speed = sp_ctof(params[3]);
+	g_ForceSeq[client].holdCycle = (params[0] >= 4) ? sp_ctof(params[4]) : -1.0f;
 	return 0;
 }
 
@@ -4613,8 +4655,24 @@ static cell_t AH_ClearSequence(IPluginContext *pContext, const cell_t *params)
 		return 0;
 	}
 
+	// Restore straight away rather than waiting for a snapshot, so a plugin that
+	// stops the clip can never leave the entity frozen with client-side
+	// animation disabled.
+	CBaseEntity *pEntity = gamehelpers->ReferenceToEntity(gamehelpers->IndexToReference(client));
+	RestoreClientFields(pEntity, client);
+
 	g_ForceSeq[client].sequence = -1;
 	return 0;
+}
+
+static cell_t AH_GetLastCycle(IPluginContext *pContext, const cell_t *params)
+{
+	int client = params[1];
+	if (client < 1 || client >= 66) {
+		return sp_ftoc(0.0f);
+	}
+
+	return sp_ftoc(g_LastCycle[client]);
 }
 
 static cell_t AH_GetOffsets(IPluginContext *pContext, const cell_t *params)
@@ -4645,6 +4703,7 @@ static const sp_nativeinfo_t g_sNativesInfo[] =
 	{"AH_ClearSequence", AH_ClearSequence},
 	{"AH_GetOffsets", AH_GetOffsets},
 	{"AH_GetApplyCount", AH_GetApplyCount},
+	{"AH_GetLastCycle", AH_GetLastCycle},
 	{"RagdollExtractBoneIndices", RagdollExtractBoneIndicesNative},
 	{"RegisterMatProxy", register_matproxy},
 	{"EntitySetAbsOrigin", BaseEntitySetAbsOrigin},

@@ -372,15 +372,25 @@ public SharedPlugin __pl_animhelpers =
  * @param client	Client index
  * @param sequence	Sequence index (AnimatingLookupSequence)
  * @param speed		Playback speed, 1.0 = normal
+ * @param holdCycle	Fixed phase 0.0-1.0 to hold; < 0 (default) advances normally
  */
-native void AH_ForceSequence(int client, int sequence, float speed = 1.0);
+native void AH_ForceSequence(int client, int sequence, float speed = 1.0, float holdCycle = -1.0);
 
 /**
- * Stops forcing a sequence on a client.
+ * Stops forcing a sequence on a client and restores m_bClientSideAnimation
+ * immediately, so the entity can never be left frozen.
  *
  * @param client	Client index
  */
 native void AH_ClearSequence(int client);
+
+/**
+ * Phase (0.0-1.0) that was written into the last snapshot for a client.
+ *
+ * @param client	Client index
+ * @return			Last written cycle
+ */
+native float AH_GetLastCycle(int client);
 /**
  * Resolved field offsets used by AH_ForceSequence:
  * [0]=m_nSequence, [1]=m_flCycle, [2]=m_flPlaybackRate, [3]=m_bClientSideAnimation.
