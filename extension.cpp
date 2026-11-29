@@ -5124,17 +5124,19 @@ DETOUR_DECL_STATIC3(SV_ComputeClientPacks, void, int, clientCount, CGameClient *
 		}
 	}
 
-	// Forced sequences: last write before the snapshot is serialised, after the
-	// per-entity thinks have run, so the anim state cannot overwrite it.
-	for (int i = 0; i < snapshot->m_nValidEntities; ++i) {
-		ApplyForcedSequence(snapshot->m_pValidEntities[i]);
-	}
+	// Forced sequences are applied in pre_pack_entity, which both this detour
+	// and proxysend's parallel pack listener call. Nothing to do here.
 
 	DETOUR_STATIC_CALL(SV_ComputeClientPacks)(clientCount, clients, snapshot);
 }
 
 void Sample::pre_pack_entity(CBaseEntity *pEntity) const noexcept
 {
+	// Forced sequences first. This callback is the one place that runs in both
+	// configurations (own SV_ComputeClientPacks detour and proxysend's parallel
+	// pack listener), and it runs after the entity thinks but before packing.
+	ApplyForcedSequence(gamehelpers->EntityToBCompatRef(pEntity));
+
 	if(matproxy_entries.empty()) {
 		return;
 	}
@@ -5478,11 +5480,14 @@ void Sample::SDK_OnAllLoaded()
 	SM_GET_LATE_IFACE(PROXYSEND, proxysend);
 	if(proxysend) {
 		proxysend->add_listener(this);
-		SV_ComputeClientPacks_detour->DisableDetour();
-	} else {
-		SV_ComputeClientPacks_detour->EnableDetour();
 	}
 #endif
+
+	// Always run the detour. With proxysend present it used to be disabled, but
+	// the forced-sequence write must happen whether the snapshot walk is driven
+	// by this detour or by proxysend, and pre_pack_entity skips the matproxy
+	// work when proxysend is doing it (see the guard in the detour body).
+	SV_ComputeClientPacks_detour->EnableDetour();
 }
 
 bool Sample::QueryRunning(char *error, size_t maxlength)
